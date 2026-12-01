@@ -1,0 +1,32 @@
+<!-- CRIAR CADASTRO (PROFESSOR) -->
+<section class="screen" id="cadastro-professor">
+  <div class="login-wrap" style="max-width:560px;">
+    <div class="login-card" style="text-align:left;">
+      <div style="text-align:center;">
+        <svg class="coin bounce" width="56" height="56" style="margin-bottom:10px;"><use href="#coin-icon"/></svg>
+        <h2 style="margin:0 0 4px;">Criar cadastro de professor</h2>
+        <p class="muted" style="margin:0 0 22px;">Para reconhecer alunos com moedas</p>
+      </div>
+      <div id="google-signin-cadastro-professor" style="display:flex; justify-content:center; margin-bottom:14px;"></div>
+      <p class="hint" id="cp-google-hint" style="display:none; text-align:center; margin-bottom:14px;">✅ Nome e e-mail preenchidos com sua conta Google. Só falta completar o resto.</p>
+      <div class="divisor-ou"><span>ou preencha manualmente</span></div>
+      <form id="cadastro-professor-form">
+        <p class="error-msg" id="cadastro-professor-error" style="display:none;"></p>
+        <input type="hidden" id="cp-google-id">
+        <div class="grid cols-2" style="gap:14px;">
+          <div class="field"><label>Nome completo</label><input id="cp-nome" placeholder="Fernanda Alves" required></div>
+          <div class="field"><label>E-mail</label><input type="email" id="cp-email" placeholder="voce@instituicao.edu.br" required></div>
+          <div class="field"><label>CPF</label><input id="cp-cpf" placeholder="00000000000" required></div>
+          <div class="field"><label>Departamento</label><input id="cp-departamento" placeholder="Engenharia"></div>
+          <div class="field" id="cp-senha-campo"><label>Senha</label><input type="password" id="cp-senha" placeholder="••••••••"></div>
+        </div>
+        <div class="field">
+          <label>Instituição de ensino</label>
+          <select id="cp-instituicao"></select>
+        </div>
+      </form>
+      <button class="cta" id="cadastro-professor-submit" style="width:100%; padding:12px;">Criar conta</button>
+      <p class="hint" style="text-align:center;">Já tem conta? <b><a href="#" onclick="showScreen('login'); return false;">Fazer login</a></b></p>
+    </div>
+  </div>
+</section>

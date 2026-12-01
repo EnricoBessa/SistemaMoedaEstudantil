@@ -100,8 +100,7 @@ public class AuthController {
                     String token = jwtUtil.gerarToken(professor.getCpf(), "PROFESSOR");
                     return ResponseEntity.ok(Map.of("tipo", "PROFESSOR", "usuario", professor, "token", token));
                 }
-                return ResponseEntity.status(404).body(Map.of("erro",
-                        "Nenhum professor cadastrado com este e-mail. Professores são pré-cadastrados pela instituição."));
+                return ResponseEntity.ok(Map.of("precisaCompletarCadastro", true, "tipo", "PROFESSOR", "google", perfil));
             }
             case "EMPRESA": {
                 Optional<EmpresaParceira> empresaExistente = empresaRepository.findByEmail(perfil.email());
@@ -122,13 +121,48 @@ public class AuthController {
         }
     }
 
+    // Rótulo amigável do tipo de conta, usado na mensagem de "opção errada" do login.
+    private String rotuloTipo(String tipo) {
+        switch (tipo) {
+            case "ALUNO": return "Aluno";
+            case "PROFESSOR": return "Professor";
+            case "EMPRESA": return "Empresa parceira";
+            default: return tipo;
+        }
+    }
+
+    // Quando login+senha não batem no tipo selecionado, procura nos outros dois
+    // tipos pra avisar o usuário que ele escolheu a aba errada (Aluno/Professor/Empresa).
+    private Optional<String> localizarTipoReal(String email, String senha, String tipoSelecionado) {
+        if (!"ALUNO".equals(tipoSelecionado)) {
+            Optional<Aluno> aluno = alunoRepository.findByEmail(email);
+            if (aluno.isPresent() && passwordEncoder.matches(senha, aluno.get().getSenha())) {
+                return Optional.of("ALUNO");
+            }
+        }
+        if (!"PROFESSOR".equals(tipoSelecionado)) {
+            Optional<Professor> professor = professorRepository.findByEmail(email);
+            if (professor.isPresent() && passwordEncoder.matches(senha, professor.get().getSenha())) {
+                return Optional.of("PROFESSOR");
+            }
+        }
+        if (!"EMPRESA".equals(tipoSelecionado)) {
+            Optional<EmpresaParceira> empresa = empresaRepository.findByEmail(email);
+            if (empresa.isPresent() && passwordEncoder.matches(senha, empresa.get().getSenha())) {
+                return Optional.of("EMPRESA");
+            }
+        }
+        return Optional.empty();
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest req) {
         if (req.tipo == null) {
             return ResponseEntity.badRequest().body(Map.of("erro", "Informe o tipo de usuário (ALUNO, PROFESSOR ou EMPRESA)."));
         }
+        String tipoSelecionado = req.tipo.toUpperCase();
 
-        switch (req.tipo.toUpperCase()) {
+        switch (tipoSelecionado) {
             case "ALUNO": {
                 Optional<Aluno> aluno = alunoRepository.findByEmail(req.email);
                 if (aluno.isPresent() && passwordEncoder.matches(req.senha, aluno.get().getSenha())) {
@@ -160,6 +194,12 @@ public class AuthController {
                 return ResponseEntity.badRequest().body(Map.of("erro", "Tipo de usuário inválido."));
         }
 
+        Optional<String> tipoReal = localizarTipoReal(req.email, req.senha, tipoSelecionado);
+        if (tipoReal.isPresent()) {
+            return ResponseEntity.status(401).body(Map.of("erro",
+                    "Essa conta está cadastrada como " + rotuloTipo(tipoReal.get())
+                            + ". Verifique se você selecionou a opção correta antes de entrar."));
+        }
         return ResponseEntity.status(401).body(Map.of("erro", "E-mail ou senha inválidos."));
     }
 }

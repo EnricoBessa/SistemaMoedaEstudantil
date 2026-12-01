@@ -34,6 +34,48 @@ function parseApiResponse(res) {
   })();
 }
 
+function esc(str) {
+  return String(str == null ? '' : str).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+// ---------- MODAL E POPUP (substituem prompt/alert/confirm nativos) ----------
+function openModal(innerHtml) {
+  document.getElementById('app-modal-box').innerHTML = innerHtml;
+  document.getElementById('app-modal-overlay').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('app-modal-overlay').style.display = 'none';
+  document.getElementById('app-modal-box').innerHTML = '';
+}
+
+function showPopup(tipo, mensagem) {
+  const stack = document.getElementById('popup-stack');
+  const el = document.createElement('div');
+  el.className = 'popup-toast ' + (tipo === 'erro' ? 'erro' : 'sucesso');
+  el.innerHTML = `<span class="popup-icon">${tipo === 'erro' ? '✕' : '✓'}</span><span class="popup-text">${esc(mensagem)}</span>`;
+  stack.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 300);
+  }, 4000);
+}
+
+function showConfirm(mensagem, onConfirm) {
+  openModal(`
+    <h3 style="margin:0 0 12px;">Confirmar ação</h3>
+    <p class="muted" style="margin:0 0 20px;">${esc(mensagem)}</p>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="cta ghost" id="modal-cancelar">Cancelar</button>
+      <button class="cta" style="background:var(--danger);" id="modal-confirmar">Confirmar</button>
+    </div>`);
+  document.getElementById('modal-cancelar').addEventListener('click', closeModal);
+  document.getElementById('modal-confirmar').addEventListener('click', () => { closeModal(); onConfirm(); });
+}
+
 function fmtMoeda(n) { return Number(n || 0).toLocaleString('pt-BR'); }
 function fmtData(d) { return d ? new Date(d).toLocaleDateString('pt-BR') : ''; }
 
@@ -185,7 +227,7 @@ const SCREEN_REQUIRES_ROLE = {
 // 'perfil' é acessível a qualquer papel autenticado (ALUNO, PROFESSOR, EMPRESA).
 const PERFIL_SCREEN_ID = 'perfil';
 
-const GUEST_ONLY_SCREENS = new Set(['login', 'cadastro-aluno', 'cadastro-empresa']);
+const GUEST_ONLY_SCREENS = new Set(['login', 'cadastro-aluno', 'cadastro-professor', 'cadastro-empresa']);
 const HOME_SCREEN_BY_ROLE = { ALUNO: 'aluno', PROFESSOR: 'professor', EMPRESA: 'empresa' };
 
 function showScreen(id) {
@@ -243,13 +285,15 @@ function saveSession() {
 
 // ---------- CADASTRO ALUNO ----------
 function loadInstituicoesSelect() {
-  const select = document.getElementById('ca-instituicao');
-  if (select.dataset.loaded) return;
-  api('/instituicoes').then(lista => {
-    select.innerHTML = lista.map(i => `<option value="${i.id}">${i.nome}</option>`).join('');
-    select.dataset.loaded = '1';
-  }).catch(() => {
-    select.innerHTML = '<option value="">Não foi possível carregar as instituições</option>';
+  ['ca-instituicao', 'cp-instituicao'].forEach(id => {
+    const select = document.getElementById(id);
+    if (!select || select.dataset.loaded) return;
+    api('/instituicoes').then(lista => {
+      select.innerHTML = lista.map(i => `<option value="${i.id}">${i.nome}</option>`).join('');
+      select.dataset.loaded = '1';
+    }).catch(() => {
+      select.innerHTML = '<option value="">Não foi possível carregar as instituições</option>';
+    });
   });
 }
 
@@ -375,7 +419,7 @@ function resgatarVantagem(vantagemId, btn) {
       loadNotificacoesBadge();
     })
     .catch(err => {
-      alert(err.message);
+      showPopup('erro', err.message);
       if (btn) setBtnLoading(btn, false);
     });
 }
@@ -550,29 +594,55 @@ function loadVantagensGerenciarScreen() {
 function editarVantagem(id) {
   const atual = vantagensGerenciarCache.find(v => v.id === id);
   if (!atual) return;
-  const descricao = prompt('Nova descrição da vantagem:', atual.descricao);
-  if (descricao === null) return;
-  const custoStr = prompt('Novo custo em moedas:', atual.custoMoedas);
-  if (custoStr === null) return;
-  const custoMoedas = Number(custoStr);
-  if (!descricao.trim() || !custoMoedas || custoMoedas <= 0) {
-    alert('Descrição e custo válidos são obrigatórios.');
-    return;
-  }
-  api('/vantagens/' + id, { method: 'PUT', body: JSON.stringify({ descricao, custoMoedas }) })
-    .then(() => loadVantagensGerenciarScreen())
-    .catch(err => alert(err.message));
+  openModal(`
+    <h3 style="margin:0 0 4px;">Editar vantagem</h3>
+    <p class="muted" style="margin:0 0 18px;">Atualize o nome e o custo em moedas</p>
+    <p class="error-msg" id="modal-vantagem-error" style="display:none;"></p>
+    <div class="field"><label>Descrição</label><input id="modal-vantagem-descricao" value="${esc(atual.descricao)}"></div>
+    <div class="field"><label>Custo em moedas</label><input type="number" min="1" id="modal-vantagem-custo" value="${atual.custoMoedas}"></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:6px;">
+      <button class="cta ghost" id="modal-cancelar">Cancelar</button>
+      <button class="cta" id="modal-salvar">Salvar</button>
+    </div>`);
+  document.getElementById('modal-cancelar').addEventListener('click', closeModal);
+  document.getElementById('modal-salvar').addEventListener('click', () => {
+    const errorEl = document.getElementById('modal-vantagem-error');
+    const descricao = document.getElementById('modal-vantagem-descricao').value.trim();
+    const custoMoedas = Number(document.getElementById('modal-vantagem-custo').value);
+    if (!descricao || !custoMoedas || custoMoedas <= 0) {
+      errorEl.textContent = 'Descrição e custo válidos são obrigatórios.';
+      errorEl.style.display = 'block';
+      return;
+    }
+    api('/vantagens/' + id, { method: 'PUT', body: JSON.stringify({ descricao, custoMoedas }) })
+      .then(() => {
+        closeModal();
+        showPopup('sucesso', 'Vantagem atualizada com sucesso!');
+        loadVantagensGerenciarScreen();
+      })
+      .catch(err => {
+        errorEl.textContent = err.message;
+        errorEl.style.display = 'block';
+      });
+  });
 }
 
 function excluirVantagem(id) {
-  if (!confirm('Tem certeza que deseja excluir esta vantagem?')) return;
-  api('/vantagens/' + id, { method: 'DELETE' })
-    .then(() => loadVantagensGerenciarScreen())
-    .catch(err => alert(err.message));
+  showConfirm('Tem certeza que deseja excluir esta vantagem?', () => {
+    api('/vantagens/' + id, { method: 'DELETE' })
+      .then(() => {
+        showPopup('sucesso', 'Vantagem excluída com sucesso.');
+        loadVantagensGerenciarScreen();
+      })
+      .catch(err => showPopup('erro', err.message));
+  });
 }
 
 // ---------- LISTENERS QUE DEPENDEM DAS VIEWS CARREGADAS ----------
 function attachEventListeners() {
+  document.getElementById('app-modal-overlay').addEventListener('click', e => {
+    if (e.target.id === 'app-modal-overlay') closeModal();
+  });
   document.getElementById('notif-bell').addEventListener('click', toggleNotifPanel);
   document.querySelector('.notif-panel-header a').addEventListener('click', marcarTodasComoLidas);
   document.getElementById('logout-btn').addEventListener('click', logout);
@@ -643,6 +713,42 @@ function attachEventListeners() {
       .then(() => googleId
         ? api('/auth/google', { method: 'POST', body: JSON.stringify({ credential: googleCredencialPendente, tipo: 'ALUNO' }) })
         : api('/auth/login', { method: 'POST', body: JSON.stringify({ email: payload.email, senha: payload.senha, tipo: 'ALUNO' }) }))
+      .then(data => {
+        session = { tipo: data.tipo, usuario: data.usuario, token: data.token };
+        saveSession();
+        routeAfterLogin();
+      })
+      .catch(err => {
+        errorEl.textContent = err.message;
+        errorEl.style.display = 'block';
+      })
+      .finally(() => setBtnLoading(btn, false));
+  });
+
+  document.getElementById('cadastro-professor-submit').addEventListener('click', () => {
+    const btn = document.getElementById('cadastro-professor-submit');
+    const errorEl = document.getElementById('cadastro-professor-error');
+    errorEl.style.display = 'none';
+    const googleId = document.getElementById('cp-google-id').value;
+    const payload = {
+      nome: document.getElementById('cp-nome').value.trim(),
+      email: document.getElementById('cp-email').value.trim(),
+      cpf: document.getElementById('cp-cpf').value.trim(),
+      senha: document.getElementById('cp-senha').value,
+      departamento: document.getElementById('cp-departamento').value.trim(),
+      instituicao: { id: Number(document.getElementById('cp-instituicao').value) },
+      googleId: googleId || null,
+    };
+    if (!payload.nome || !payload.email || !payload.cpf || (!payload.senha && !googleId)) {
+      errorEl.textContent = 'Preencha nome, e-mail, CPF e senha.';
+      errorEl.style.display = 'block';
+      return;
+    }
+    setBtnLoading(btn, true, 'Criando conta...');
+    api('/professores', { method: 'POST', body: JSON.stringify(payload) })
+      .then(() => googleId
+        ? api('/auth/google', { method: 'POST', body: JSON.stringify({ credential: googleCredencialPendente, tipo: 'PROFESSOR' }) })
+        : api('/auth/login', { method: 'POST', body: JSON.stringify({ email: payload.email, senha: payload.senha, tipo: 'PROFESSOR' }) }))
       .then(data => {
         session = { tipo: data.tipo, usuario: data.usuario, token: data.token };
         saveSession();
@@ -806,7 +912,7 @@ function attachEventListeners() {
 
 // ---------- BOOTSTRAP ----------
 const VIEWS = [
-  'login', 'cadastro-aluno', 'aluno', 'extrato', 'perfil',
+  'login', 'cadastro-aluno', 'cadastro-professor', 'aluno', 'extrato', 'perfil',
   'professor', 'empresa', 'cadastro-empresa', 'vantagens-gerenciar', 'confirmacao',
 ];
 
@@ -824,6 +930,7 @@ function loadViews() {
 function contextoGoogleAtual() {
   const ativo = document.querySelector('.screen.active');
   if (ativo && ativo.id === 'cadastro-aluno') return { tipo: 'ALUNO', errorId: 'cadastro-aluno-error' };
+  if (ativo && ativo.id === 'cadastro-professor') return { tipo: 'PROFESSOR', errorId: 'cadastro-professor-error' };
   if (ativo && ativo.id === 'cadastro-empresa') return { tipo: 'EMPRESA', errorId: 'cadastro-empresa-error' };
   return { tipo: loginRole, errorId: 'login-google-error' };
 }
@@ -836,6 +943,13 @@ function preencherComGoogle(tipo, google) {
     document.getElementById('ca-google-id').value = google.googleId;
     document.getElementById('ca-google-hint').style.display = 'block';
     document.getElementById('ca-senha-campo').style.display = 'none';
+  } else if (tipo === 'PROFESSOR') {
+    showScreen('cadastro-professor');
+    document.getElementById('cp-nome').value = google.nome || '';
+    document.getElementById('cp-email').value = google.email || '';
+    document.getElementById('cp-google-id').value = google.googleId;
+    document.getElementById('cp-google-hint').style.display = 'block';
+    document.getElementById('cp-senha-campo').style.display = 'none';
   } else if (tipo === 'EMPRESA') {
     showScreen('cadastro-empresa');
     document.getElementById('ce-nome').value = google.nome || '';
@@ -876,7 +990,7 @@ function initGoogleSignIn(tentativas) {
       return;
     }
     google.accounts.id.initialize({ client_id: clientId, callback: tratarRespostaGoogleCredential });
-    ['google-signin-login', 'google-signin-cadastro-aluno', 'google-signin-cadastro-empresa'].forEach(id => {
+    ['google-signin-login', 'google-signin-cadastro-aluno', 'google-signin-cadastro-professor', 'google-signin-cadastro-empresa'].forEach(id => {
       const el = document.getElementById(id);
       if (el) google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with', width: 280 });
     });
@@ -896,7 +1010,7 @@ loadViews().then(() => {
     } else {
       routeAfterLogin();
     }
-  } else if (hashId === 'cadastro-aluno' || hashId === 'cadastro-empresa') {
+  } else if (hashId === 'cadastro-aluno' || hashId === 'cadastro-professor' || hashId === 'cadastro-empresa') {
     showScreen(hashId);
   } else {
     showScreen('login');

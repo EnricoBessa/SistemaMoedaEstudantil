@@ -11,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/professores")
@@ -26,7 +27,6 @@ public class ProfessorController {
     @Autowired
     private UploadService uploadService;
 
-    // Professores já são pré-cadastrados pela instituição parceira (endpoint exige autenticação).
     @PostMapping
     public ResponseEntity<?> cadastrar(@Valid @RequestBody Professor professor) {
         if (professorRepository.existsById(professor.getCpf())) {
@@ -35,7 +35,12 @@ public class ProfessorController {
         if (professor.getSaldoMoedas() <= 0) {
             professor.setSaldoMoedas(1000);
         }
-        professor.setSenha(passwordEncoder.encode(professor.getSenha()));
+        // Conta criada via Google não define senha própria; gera uma aleatória só pra
+        // satisfazer a coluna NOT NULL (o login dessa conta é sempre via Google).
+        String senha = (professor.getSenha() == null || professor.getSenha().isBlank())
+                ? UUID.randomUUID().toString()
+                : professor.getSenha();
+        professor.setSenha(passwordEncoder.encode(senha));
         return ResponseEntity.ok(professorRepository.save(professor));
     }
 

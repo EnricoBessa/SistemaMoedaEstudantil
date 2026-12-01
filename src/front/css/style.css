@@ -323,3 +323,40 @@ form textarea{ resize:vertical; min-height:70px; }
   .roles{ flex-wrap:wrap; }
   .roles button{ flex:1 1 calc(50% - 8px); }
 }
+
+/* ---------- MODAL ---------- */
+.modal-overlay{
+  position:fixed; inset:0; background:rgba(31,16,51,.55); backdrop-filter:blur(2px);
+  display:flex; align-items:center; justify-content:center; z-index:100; padding:20px;
+}
+.modal-box{
+  background:var(--card); border-radius:var(--radius); padding:28px;
+  width:100%; max-width:420px; box-shadow:0 24px 60px rgba(31,16,51,.35);
+  animation: modal-pop .18s ease-out;
+}
+@keyframes modal-pop{ from{ transform:scale(.95); opacity:0; } to{ transform:scale(1); opacity:1; } }
+.modal-box h3{ color:var(--ink); }
+
+/* ---------- POPUP (toasts de sucesso/erro) ---------- */
+.popup-stack{
+  position:fixed; top:20px; right:20px; z-index:200;
+  display:flex; flex-direction:column; gap:10px; max-width:360px;
+}
+.popup-toast{
+  display:flex; align-items:flex-start; gap:10px; background:var(--card);
+  border-left:4px solid var(--teal); border-radius:12px; padding:14px 16px;
+  box-shadow:0 14px 32px rgba(31,16,51,.22); font-size:13px; font-weight:600; color:var(--ink);
+  opacity:0; transform:translateX(16px); transition:opacity .25s ease, transform .25s ease;
+}
+.popup-toast.show{ opacity:1; transform:translateX(0); }
+.popup-toast.erro{ border-left-color:var(--danger); }
+.popup-toast .popup-icon{
+  flex-shrink:0; width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:12px; font-weight:800; color:#fff; background:var(--teal);
+}
+.popup-toast.erro .popup-icon{ background:var(--danger); }
+.popup-toast .popup-text{ flex:1; line-height:1.4; }
+
+@media (max-width:480px){
+  .popup-stack{ left:12px; right:12px; max-width:none; top:12px; }
+}
