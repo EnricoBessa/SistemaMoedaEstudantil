@@ -95,8 +95,8 @@ function renderTopbarAvatar() {
     return;
   }
   el.style.display = 'flex';
-  el.classList.toggle('topbar-avatar--clickable', session.tipo === 'ALUNO');
-  el.onclick = session.tipo === 'ALUNO' ? () => showScreen('perfil') : null;
+  el.classList.add('topbar-avatar--clickable');
+  el.onclick = () => showScreen('perfil');
   if (session.usuario.fotoPerfil) {
     el.innerHTML = `<img src="${session.usuario.fotoPerfil}" alt="Foto de perfil" style="width:100%; height:100%; border-radius:50%; object-fit:cover;">`;
   } else {
@@ -178,10 +178,12 @@ const SCREEN_LOADERS = {
 };
 
 const SCREEN_REQUIRES_ROLE = {
-  aluno: 'ALUNO', extrato: 'ALUNO', perfil: 'ALUNO',
+  aluno: 'ALUNO', extrato: 'ALUNO',
   professor: 'PROFESSOR',
   empresa: 'EMPRESA', 'vantagens-gerenciar': 'EMPRESA',
 };
+// 'perfil' é acessível a qualquer papel autenticado (ALUNO, PROFESSOR, EMPRESA).
+const PERFIL_SCREEN_ID = 'perfil';
 
 const GUEST_ONLY_SCREENS = new Set(['login', 'cadastro-aluno', 'cadastro-empresa']);
 const HOME_SCREEN_BY_ROLE = { ALUNO: 'aluno', PROFESSOR: 'professor', EMPRESA: 'empresa' };
@@ -189,6 +191,9 @@ const HOME_SCREEN_BY_ROLE = { ALUNO: 'aluno', PROFESSOR: 'professor', EMPRESA: '
 function showScreen(id) {
   const requiredRole = SCREEN_REQUIRES_ROLE[id];
   if (requiredRole && (!session || session.tipo !== requiredRole)) {
+    id = 'login';
+  }
+  if (id === PERFIL_SCREEN_ID && !session) {
     id = 'login';
   }
   if (session && GUEST_ONLY_SCREENS.has(id) && HOME_SCREEN_BY_ROLE[session.tipo]) {
@@ -398,21 +403,34 @@ function renderExtrato() {
 }
 
 // ---------- PERFIL ----------
+// Mapeia o tipo de sessão pro recurso REST e ao identificador usado como chave primária.
+function perfilRecurso() {
+  if (session.tipo === 'PROFESSOR') return { path: 'professores', id: session.usuario.cpf, idLabel: 'CPF', temCursoEEndereco: false, temSaldo: true, saldoLabel: 'saldo para distribuir' };
+  if (session.tipo === 'EMPRESA') return { path: 'empresas', id: session.usuario.cnpj, idLabel: 'CNPJ', temCursoEEndereco: false, temSaldo: false };
+  return { path: 'alunos', id: session.usuario.cpf, idLabel: 'CPF', temCursoEEndereco: true, temSaldo: true, saldoLabel: 'moedas disponíveis' };
+}
+
 function loadPerfilScreen() {
-  const cpf = session.usuario.cpf;
+  const recurso = perfilRecurso();
   document.getElementById('perfil-error').style.display = 'none';
   document.getElementById('perfil-sucesso').style.display = 'none';
-  api('/alunos/' + cpf).then(aluno => {
-    session.usuario = aluno;
+  document.getElementById('perfil-id-label').textContent = recurso.idLabel;
+  document.getElementById('perfil-id-aviso').textContent = recurso.idLabel + ' não pode ser alterado';
+  document.getElementById('perfil-campo-curso').style.display = recurso.temCursoEEndereco ? '' : 'none';
+  document.getElementById('perfil-campo-endereco').style.display = recurso.temCursoEEndereco ? '' : 'none';
+  document.getElementById('perfil-saldo-wrap').style.display = recurso.temSaldo ? '' : 'none';
+  if (recurso.temSaldo) document.getElementById('perfil-saldo-label').textContent = recurso.saldoLabel;
+  api('/' + recurso.path + '/' + recurso.id).then(usuario => {
+    session.usuario = usuario;
     saveSession();
-    document.getElementById('perfil-nome-topo').textContent = aluno.nome;
-    document.getElementById('perfil-saldo').textContent = fmtMoeda(aluno.saldoMoedas);
-    document.getElementById('perfil-nome').value = aluno.nome || '';
-    document.getElementById('perfil-cpf').value = aluno.cpf || '';
-    document.getElementById('perfil-email').value = aluno.email || '';
-    document.getElementById('perfil-curso').value = aluno.curso || '';
-    document.getElementById('perfil-endereco').value = aluno.endereco || '';
-    document.getElementById('perfil-avatar-preview').src = aluno.fotoPerfil || AVATAR_PLACEHOLDER;
+    document.getElementById('perfil-nome-topo').textContent = usuario.nome;
+    document.getElementById('perfil-saldo').textContent = fmtMoeda(usuario.saldoMoedas || 0);
+    document.getElementById('perfil-nome').value = usuario.nome || '';
+    document.getElementById('perfil-id').value = recurso.id || '';
+    document.getElementById('perfil-email').value = usuario.email || '';
+    document.getElementById('perfil-curso').value = usuario.curso || '';
+    document.getElementById('perfil-endereco').value = usuario.endereco || '';
+    document.getElementById('perfil-avatar-preview').src = usuario.fotoPerfil || AVATAR_PLACEHOLDER;
   });
 }
 
@@ -425,14 +443,14 @@ const AVATAR_PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
 );
 
 function uploadAvatar(arquivo) {
-  const cpf = session.usuario.cpf;
+  const recurso = perfilRecurso();
   const formData = new FormData();
   formData.append('arquivo', arquivo);
-  return apiUpload('/alunos/' + cpf + '/avatar', formData).then(aluno => {
-    session.usuario.fotoPerfil = aluno.fotoPerfil;
+  return apiUpload('/' + recurso.path + '/' + recurso.id + '/avatar', formData).then(usuario => {
+    session.usuario.fotoPerfil = usuario.fotoPerfil;
     saveSession();
     renderTopbarAvatar();
-    return aluno;
+    return usuario;
   });
 }
 
@@ -679,7 +697,7 @@ function attachEventListeners() {
     errorEl.style.display = 'none';
     preview.style.opacity = '.5';
     uploadAvatar(arquivo)
-      .then(aluno => { preview.src = aluno.fotoPerfil; })
+      .then(usuario => { preview.src = usuario.fotoPerfil; })
       .catch(err => {
         errorEl.textContent = err.message;
         errorEl.style.display = 'block';
@@ -692,7 +710,7 @@ function attachEventListeners() {
 
   document.getElementById('perfil-submit').addEventListener('click', () => {
     const btn = document.getElementById('perfil-submit');
-    const cpf = session.usuario.cpf;
+    const recurso = perfilRecurso();
     const errorEl = document.getElementById('perfil-error');
     const sucessoEl = document.getElementById('perfil-sucesso');
     errorEl.style.display = 'none';
@@ -700,17 +718,19 @@ function attachEventListeners() {
     const payload = {
       nome: document.getElementById('perfil-nome').value.trim(),
       email: document.getElementById('perfil-email').value.trim(),
-      curso: document.getElementById('perfil-curso').value.trim(),
-      endereco: document.getElementById('perfil-endereco').value.trim(),
     };
+    if (recurso.temCursoEEndereco) {
+      payload.curso = document.getElementById('perfil-curso').value.trim();
+      payload.endereco = document.getElementById('perfil-endereco').value.trim();
+    }
     setBtnLoading(btn, true, 'Salvando...');
-    api('/alunos/' + cpf, { method: 'PUT', body: JSON.stringify(payload) })
-      .then(aluno => {
-        session.usuario = aluno;
+    api('/' + recurso.path + '/' + recurso.id, { method: 'PUT', body: JSON.stringify(payload) })
+      .then(usuario => {
+        session.usuario = usuario;
         saveSession();
         sucessoEl.textContent = 'Dados atualizados com sucesso.';
         sucessoEl.style.display = 'block';
-        document.getElementById('perfil-nome-topo').textContent = aluno.nome;
+        document.getElementById('perfil-nome-topo').textContent = usuario.nome;
       })
       .catch(err => {
         errorEl.textContent = err.message;
