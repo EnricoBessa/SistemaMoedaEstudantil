@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +30,7 @@ public class AlunoController {
 
     // CREATE / CADASTRAR
     @PostMapping
-    public ResponseEntity<?> cadastrar(@RequestBody Aluno aluno) {
+    public ResponseEntity<?> cadastrar(@Valid @RequestBody Aluno aluno) {
         if (alunoRepository.existsById(aluno.getCpf())) {
             return ResponseEntity.badRequest().body("Já existe um aluno cadastrado com este CPF.");
         }
@@ -79,7 +80,7 @@ public class AlunoController {
 
     // UPDATE / ALTERAR
     @PutMapping("/{cpf}")
-    public ResponseEntity<?> atualizar(@PathVariable String cpf, @RequestBody Aluno dadosNovos) {
+    public ResponseEntity<?> atualizar(@PathVariable String cpf, @Valid @RequestBody Aluno dadosNovos) {
         return alunoRepository.findById(cpf)
                 .map(aluno -> {
                     aluno.setNome(dadosNovos.getNome());

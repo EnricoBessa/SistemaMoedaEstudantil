@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,7 +28,7 @@ public class EmpresaParceiraController {
     private UploadService uploadService;
 
     @PostMapping
-    public ResponseEntity<?> cadastrar(@RequestBody EmpresaParceira empresa) {
+    public ResponseEntity<?> cadastrar(@Valid @RequestBody EmpresaParceira empresa) {
         if (empresaRepository.existsById(empresa.getCnpj())) {
             return ResponseEntity.badRequest().body("Já existe uma empresa cadastrada com este CNPJ.");
         }
@@ -53,7 +54,7 @@ public class EmpresaParceiraController {
     }
 
     @PutMapping("/{cnpj}")
-    public ResponseEntity<?> atualizar(@PathVariable String cnpj, @RequestBody EmpresaParceira dadosNovos) {
+    public ResponseEntity<?> atualizar(@PathVariable String cnpj, @Valid @RequestBody EmpresaParceira dadosNovos) {
         return empresaRepository.findById(cnpj)
                 .map(empresa -> {
                     empresa.setNome(dadosNovos.getNome());

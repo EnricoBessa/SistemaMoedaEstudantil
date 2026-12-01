@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController
@@ -27,7 +28,7 @@ public class ProfessorController {
 
     // Professores já são pré-cadastrados pela instituição parceira (endpoint exige autenticação).
     @PostMapping
-    public ResponseEntity<?> cadastrar(@RequestBody Professor professor) {
+    public ResponseEntity<?> cadastrar(@Valid @RequestBody Professor professor) {
         if (professorRepository.existsById(professor.getCpf())) {
             return ResponseEntity.badRequest().body("Já existe um professor cadastrado com este CPF.");
         }
@@ -51,7 +52,7 @@ public class ProfessorController {
     }
 
     @PutMapping("/{cpf}")
-    public ResponseEntity<?> atualizar(@PathVariable String cpf, @RequestBody Professor dadosNovos) {
+    public ResponseEntity<?> atualizar(@PathVariable String cpf, @Valid @RequestBody Professor dadosNovos) {
         return professorRepository.findById(cpf)
                 .map(professor -> {
                     professor.setNome(dadosNovos.getNome());

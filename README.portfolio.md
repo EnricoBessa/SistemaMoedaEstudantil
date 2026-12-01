@@ -34,7 +34,9 @@ Built from scratch with a layered architecture (Controller → Service → Repos
 ## 🏗️ Architecture
 
 * **MVC pattern** with a clear separation between `controllers`, `models` (JPA entities), `repositories` (Spring Data JPA), and `services` (business rules).
-* **Authentication & security:** Spring Security + a custom JWT filter (`JwtAuthenticationFilter`) and password hashing with `BCryptPasswordEncoder`.
+* **Authentication & security:** Spring Security + a custom JWT filter (`JwtAuthenticationFilter`) and password hashing with `BCryptPasswordEncoder`; password hashes are never serialized back in API responses (`@JsonProperty(WRITE_ONLY)`).
+* **Centralized error handling:** a global `@RestControllerAdvice` standardizes every API error (validation failures, bad input, unexpected exceptions) into a consistent `{"erro": "..."}` JSON response with the correct HTTP status, instead of leaking stack traces or mixing ad-hoc error formats across controllers.
+* **Input validation:** Bean Validation (`@NotBlank`, `@Email`) enforced server-side on all user-facing entities, so the API rejects invalid data independently of front-end checks.
 * **Persistence:** PostgreSQL with a schema versioned by **Flyway**; Hibernate only validates the mapping (`ddl-auto=validate`) — it never alters the schema in production.
 * **Asynchronous events:** notifications and e-mails (SMTP) decoupled from transactions via `ApplicationEventListener` + `@Async`.
 * **File uploads:** profile picture (avatar) uploaded via `multipart/form-data`, validated by type/size, and served as a static resource at `/uploads/**`.
