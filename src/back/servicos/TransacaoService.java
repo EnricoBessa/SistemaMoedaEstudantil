@@ -4,6 +4,10 @@ import com.moedaestudantil.event.MoedaRecebidaEvent;
 import com.moedaestudantil.event.VantagemResgatadaEvent;
 import com.moedaestudantil.model.*;
 import com.moedaestudantil.repository.*;
+import com.moedaestudantil.service.beneficio.PoliticaBeneficio;
+import com.moedaestudantil.service.beneficio.PoliticaBeneficioFactory;
+import com.moedaestudantil.service.resgate.EstadoResgate;
+import com.moedaestudantil.service.resgate.EstadoResgateFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -79,25 +83,74 @@ public class TransacaoService {
         Vantagem vantagem = vantagemRepository.findById(vantagemId)
                 .orElseThrow(() -> new RuntimeException("Vantagem não encontrada!"));
 
-        if (aluno.getSaldoMoedas() < vantagem.getCustoMoedas()) {
+        int custoFinal = calcularCustoFinal(aluno, vantagem);
+
+        if (aluno.getSaldoMoedas() < custoFinal) {
             throw new SaldoInsuficienteException("Erro: Saldo insuficiente para resgatar esta vantagem!");
         }
 
-        aluno.setSaldoMoedas(aluno.getSaldoMoedas() - vantagem.getCustoMoedas());
+        aluno.setSaldoMoedas(aluno.getSaldoMoedas() - custoFinal);
         alunoRepository.save(aluno);
-
-        String codigoCupom = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         Transacao transacao = new Transacao();
         transacao.setAluno(aluno);
         transacao.setVantagem(vantagem);
-        transacao.setQuantidade(vantagem.getCustoMoedas());
-        transacao.setCodigoCupom(codigoCupom);
+        transacao.setQuantidade(custoFinal);
         transacao.setMotivo("Resgate de vantagem: " + vantagem.getDescricao());
+        transacao.setEstado(EstadoResgateTipo.SOLICITADO);
+
+        String codigoCupom = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        transacao.setCodigoCupom(codigoCupom);
+        estadoAtual(transacao).cupomGerado(transacao);
+
         transacao = transacaoRepository.save(transacao);
 
         eventPublisher.publishEvent(new VantagemResgatadaEvent(aluno, vantagem, codigoCupom));
 
         return transacao;
+    }
+
+    /** Strategy: delega o cálculo do custo final à política de benefício cadastrada na vantagem. */
+    private int calcularCustoFinal(Aluno aluno, Vantagem vantagem) {
+        if (vantagem.getTipoPolitica() == null) {
+            return vantagem.getCustoMoedas();
+        }
+        PoliticaBeneficio politica = PoliticaBeneficioFactory.from(vantagem.getTipoPolitica());
+        int totalMoedasRecebidas = transacaoRepository.totalMoedasRecebidas(aluno.getCpf());
+        return politica.calcularCustoFinal(aluno, vantagem, totalMoedasRecebidas);
+    }
+
+    /** Empresa parceira confirma a utilização do cupom pelo aluno (State: AGUARDANDO_UTILIZACAO -> CONFIRMADO). */
+    public Transacao confirmarResgate(Long transacaoId) {
+        Transacao transacao = buscarResgate(transacaoId);
+        estadoAtual(transacao).confirmar(transacao);
+        return transacaoRepository.save(transacao);
+    }
+
+    /** Cancelamento do resgate pelo aluno ou pela administração (State: SOLICITADO/AGUARDANDO_UTILIZACAO -> CANCELADO). */
+    public Transacao cancelarResgate(Long transacaoId) {
+        Transacao transacao = buscarResgate(transacaoId);
+        estadoAtual(transacao).cancelar(transacao);
+        return transacaoRepository.save(transacao);
+    }
+
+    /** Expiração automática do prazo de utilização do cupom (State: AGUARDANDO_UTILIZACAO -> EXPIRADO). */
+    public Transacao expirarResgate(Long transacaoId) {
+        Transacao transacao = buscarResgate(transacaoId);
+        estadoAtual(transacao).expirar(transacao);
+        return transacaoRepository.save(transacao);
+    }
+
+    private Transacao buscarResgate(Long transacaoId) {
+        Transacao transacao = transacaoRepository.findById(transacaoId)
+                .orElseThrow(() -> new RuntimeException("Transação não encontrada!"));
+        if (transacao.getEstado() == null) {
+            throw new DadosInvalidosException("Esta transação não é um resgate de vantagem.");
+        }
+        return transacao;
+    }
+
+    private EstadoResgate estadoAtual(Transacao transacao) {
+        return EstadoResgateFactory.from(transacao.getEstado());
     }
 }

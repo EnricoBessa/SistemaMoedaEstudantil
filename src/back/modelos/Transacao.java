@@ -19,6 +19,10 @@ public class Transacao {
 
     private String codigoCupom; // Usado no resgate de vantagens
 
+    // Ciclo de vida do resgate (null para transações de envio de moedas, que não passam por estados).
+    @Enumerated(EnumType.STRING)
+    private EstadoResgateTipo estado;
+
     @ManyToOne
     @JoinColumn(name = "professor_cpf", nullable = true)
     private Professor professor; // Nulo se for resgate de vantagem
@@ -44,6 +48,8 @@ public class Transacao {
     public void setData(Date data) { this.data = data; }
     public String getCodigoCupom() { return codigoCupom; }
     public void setCodigoCupom(String codigoCupom) { this.codigoCupom = codigoCupom; }
+    public EstadoResgateTipo getEstado() { return estado; }
+    public void setEstado(EstadoResgateTipo estado) { this.estado = estado; }
     public Professor getProfessor() { return professor; }
     public void setProfessor(Professor professor) { this.professor = professor; }
     public Aluno getAluno() { return aluno; }

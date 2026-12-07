@@ -63,4 +63,23 @@ public class TransacaoController {
     public List<Transacao> cuponsDaEmpresa(@PathVariable String cnpj) {
         return transacaoRepository.findByVantagemEmpresaParceiraCnpjOrderByDataDesc(cnpj);
     }
+
+    // 6. CICLO DE VIDA DO RESGATE (State)
+    @PostMapping("/{id}/confirmar")
+    public ResponseEntity<?> confirmarResgate(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(transacaoService.confirmarResgate(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    @PostMapping("/{id}/cancelar")
+    public ResponseEntity<?> cancelarResgate(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(transacaoService.cancelarResgate(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
 }
